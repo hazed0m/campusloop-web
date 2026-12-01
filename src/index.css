@@ -1,0 +1,94 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #F6F7FB;
+  --surface: #FFFFFF;
+  --elevated: #ECEFF6;
+  --primary: #4F46E5;
+  --secondary: #2563EB;
+  --text-primary: #111827;
+  --text-secondary: #5B6478;
+  --outline: #E2E6F0;
+  --success: #10B981;
+  --danger: #EF4444;
+  --amber: #F59E0B;
+}
+
+.dark {
+  --bg: #0D1117;
+  --surface: #161B26;
+  --elevated: #1E2536;
+  --primary: #6366F1;
+  --secondary: #3B82F6;
+  --text-primary: #F3F4F6;
+  --text-secondary: #9CA3AF;
+  --outline: #273046;
+  --success: #10B981;
+  --danger: #EF4444;
+  --amber: #F59E0B;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--bg);
+  color: var(--text-primary);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Custom Leaflet overrides for CampusLoop aesthetic */
+.leaflet-container {
+  background-color: var(--bg);
+  font-family: inherit;
+  z-index: 0 !important;
+}
+
+.dark .campus-map-tiles .leaflet-tile-pane {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(75%);
+}
+
+.campus-marker-icon {
+  background: transparent;
+  border: none;
+}
+
+.leaflet-popup-content-wrapper {
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--outline);
+  border-radius: 14px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+
+.leaflet-popup-tip {
+  background: var(--surface);
+}
+
+/* Clean custom scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}
