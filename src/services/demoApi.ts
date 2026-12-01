@@ -12,6 +12,7 @@ import type {
   CreatePostRequest,
   CreateStoryRequest,
   CustomPlace,
+  DirectChannelResponse,
   EventCategory,
   EventResponse,
   FriendshipResponse,
@@ -24,7 +25,10 @@ import type {
   ParticipantStatus,
   PlaceCategory,
   PostResponse,
+  PresignedUrlResponse,
+  SnowflakeId,
   StoryMapMarkerResponse,
+  StoryResponse,
   TokenResponse,
   TokenType,
   UpdateEventRequest,
@@ -34,7 +38,7 @@ import type {
 } from '../types/api';
 import type { CampusLoopService } from './types';
 
-const DEMO_STORAGE_KEY = 'campusloop_demo_db_v2';
+const DEMO_STORAGE_KEY = 'campusloop_demo_db_v3';
 
 export const DEMO_PERSONAS = [
   {
@@ -61,8 +65,8 @@ interface DemoDb {
   posts: Record<string, PostResponse[]>;
   comments: Record<string, CommentResponse[]>;
   channels: ChannelResponse[];
-  channelMembers: Record<number, string[]>;
-  messages: Record<number, MessageResponse[]>;
+  channelMembers: Record<SnowflakeId, string[]>;
+  messages: Record<SnowflakeId, MessageResponse[]>;
   friendships: Array<{ id: string; userA: string; userB: string; status: 'PENDING' | 'ACCEPTED' | 'BLOCKED'; createdAt: string }>;
   stories: StoryMapMarkerResponse[];
   locations: Record<string, { latitude: number; longitude: number; updatedAt: string; ghost?: boolean }>;
@@ -94,7 +98,7 @@ function createSeedDb(): DemoDb {
       course: 'BSc Computer Science (TU856)',
       academicYear: 4,
       campus: 'TU Dublin — Grangegorman',
-      interests: ['Kotlin', 'Spring Boot', 'Hackathons', '5-a-side Football', 'Coffee'],
+      interests: ['PROGRAMMING', 'MOBILE_DEV', 'HACKATHONS', 'SPORTS'],
     },
     {
       userId: aoifeId,
@@ -104,7 +108,7 @@ function createSeedDb(): DemoDb {
       course: 'BSc Data Science & AI',
       academicYear: 3,
       campus: 'TU Dublin — Grangegorman',
-      interests: ['Python', 'Machine Learning', 'Running', 'Board Games'],
+      interests: ['AI_ML', 'PROGRAMMING', 'SPORTS', 'READING'],
     },
     {
       userId: liamId,
@@ -114,7 +118,7 @@ function createSeedDb(): DemoDb {
       course: 'BSc Cyber Security',
       academicYear: 4,
       campus: 'TU Dublin — Blanchardstown / Grangegorman',
-      interests: ['CTF', 'Linux', 'Networking', 'Chess'],
+      interests: ['CYBERSECURITY', 'PROGRAMMING', 'GAMING', 'HACKATHONS'],
     },
     {
       userId: ciaraId,
@@ -124,7 +128,7 @@ function createSeedDb(): DemoDb {
       course: 'BA Architecture',
       academicYear: 2,
       campus: 'TU Dublin — Bolton Street',
-      interests: ['Photography', 'Design', 'Coffee', 'Exhibitions'],
+      interests: ['PHOTOGRAPHY', 'DESIGN', 'MUSIC'],
     },
     {
       userId: seanId,
@@ -134,7 +138,7 @@ function createSeedDb(): DemoDb {
       course: 'BSc Software Engineering',
       academicYear: 4,
       campus: 'TU Dublin — Grangegorman',
-      interests: ['Football', 'Java', 'Cloudflare', 'Gaming'],
+      interests: ['SPORTS', 'PROGRAMMING', 'WEB_DEV', 'GAMING'],
     },
     {
       userId: niamhId,
@@ -144,7 +148,7 @@ function createSeedDb(): DemoDb {
       course: 'BSc Business Analytics',
       academicYear: 2,
       campus: 'TU Dublin — Aungier Street',
-      interests: ['Debate', 'Analytics', 'Tennis', 'Music'],
+      interests: ['STARTUPS', 'LANGUAGES', 'SPORTS', 'MUSIC'],
     },
   ];
 
@@ -423,80 +427,80 @@ function createSeedDb(): DemoDb {
   };
 
   const channels: ChannelResponse[] = [
-    { id: 1, name: 'cs-general', type: 'GROUP_TEXT', groupId: grp1, createdAt: isoHoursFromNow(-200), updatedAt: isoHoursFromNow(-1) },
-    { id: 2, name: 'hackathon-prep', type: 'GROUP_TEXT', groupId: grp1, createdAt: isoHoursFromNow(-120), updatedAt: isoHoursFromNow(-3) },
-    { id: 3, name: 'Aoife Murphy', type: 'DIRECT', groupId: null, createdAt: isoHoursFromNow(-90), updatedAt: isoHoursFromNow(-1) },
-    { id: 4, name: "Liam O'Connor", type: 'DIRECT', groupId: null, createdAt: isoHoursFromNow(-60), updatedAt: isoHoursFromNow(-5) },
+    { id: '1', name: 'cs-general', type: 'GROUP_TEXT', groupId: grp1, createdAt: isoHoursFromNow(-200), updatedAt: isoHoursFromNow(-1) },
+    { id: '2', name: 'hackathon-prep', type: 'GROUP_TEXT', groupId: grp1, createdAt: isoHoursFromNow(-120), updatedAt: isoHoursFromNow(-3) },
+    { id: '3', name: 'Aoife Murphy', type: 'DIRECT', groupId: null, createdAt: isoHoursFromNow(-90), updatedAt: isoHoursFromNow(-1) },
+    { id: '4', name: "Liam O'Connor", type: 'DIRECT', groupId: null, createdAt: isoHoursFromNow(-60), updatedAt: isoHoursFromNow(-5) },
   ];
 
-  const channelMembers: Record<number, string[]> = {
-    1: [ruslanId, aoifeId, liamId, seanId, ciaraId],
-    2: [ruslanId, aoifeId, liamId],
-    3: [ruslanId, aoifeId],
-    4: [ruslanId, liamId],
+  const channelMembers: Record<SnowflakeId, string[]> = {
+    '1': [ruslanId, aoifeId, liamId, seanId, ciaraId],
+    '2': [ruslanId, aoifeId, liamId],
+    '3': [ruslanId, aoifeId],
+    '4': [ruslanId, liamId],
   };
 
-  const messages: Record<number, MessageResponse[]> = {
-    1: [
+  const messages: Record<SnowflakeId, MessageResponse[]> = {
+    '1': [
       {
-        id: 101,
+        id: '101',
         content: 'Welcome to #cs-general! Drop project showcase links here.',
         senderName: 'ruslan',
-        channelId: 1,
+        channelId: '1',
         createdAt: isoHoursFromNow(-24),
         updatedAt: isoHoursFromNow(-24),
       },
       {
-        id: 102,
+        id: '102',
         content: 'Just pushed the OpenAPI DTO fixtures — everything matches Spring Boot 3.',
         senderName: 'liam_oc',
-        channelId: 1,
+        channelId: '1',
         createdAt: isoHoursFromNow(-5),
         updatedAt: isoHoursFromNow(-5),
       },
       {
-        id: 103,
+        id: '103',
         content: 'Who is heading to the study sprint in the library later?',
         senderName: 'aoife',
-        channelId: 1,
+        channelId: '1',
         createdAt: isoHoursFromNow(-2),
         updatedAt: isoHoursFromNow(-2),
       },
     ],
-    2: [
+    '2': [
       {
-        id: 104,
+        id: '104',
         content: 'Sean just requested to join the 24h Hackathon event — check your organizer approvals!',
         senderName: 'aoife',
-        channelId: 2,
+        channelId: '2',
         createdAt: isoHoursFromNow(-3),
         updatedAt: isoHoursFromNow(-3),
       },
     ],
-    3: [
+    '3': [
       {
-        id: 105,
+        id: '105',
         content: 'Hey Ruslan! Are we testing the closed-event join approval during the lecturer demo?',
         senderName: 'aoife',
-        channelId: 3,
+        channelId: '3',
         createdAt: isoHoursFromNow(-2),
         updatedAt: isoHoursFromNow(-2),
       },
       {
-        id: 106,
+        id: '106',
         content: 'Yes! Switch persona to Aoife, request to join, then switch back to Ruslan to approve.',
         senderName: 'ruslan',
-        channelId: 3,
+        channelId: '3',
         createdAt: isoHoursFromNow(-1),
         updatedAt: isoHoursFromNow(-1),
       },
     ],
-    4: [
+    '4': [
       {
-        id: 107,
+        id: '107',
         content: 'Cloudflare tunnel looks super fast from campus Wi-Fi.',
         senderName: 'liam_oc',
-        channelId: 4,
+        channelId: '4',
         createdAt: isoHoursFromNow(-5),
         updatedAt: isoHoursFromNow(-5),
       },
@@ -727,7 +731,7 @@ export class DemoApiService implements CampusLoopService {
       course: 'BSc Computer Science',
       academicYear: 1,
       campus: 'TU Dublin — Grangegorman',
-      interests: ['Campus Events', 'Tech'],
+      interests: ['PROGRAMMING', 'HACKATHONS'],
     };
     db.users.push(profile);
     db.activeUserId = userId;
@@ -959,7 +963,7 @@ export class DemoApiService implements CampusLoopService {
     eventId: string,
     targetUserId: string,
     status: ParticipantStatus
-  ): Promise<ParticipantResponse> {
+  ): Promise<ParticipantResponse | null> {
     const db = loadDb();
     const ev = db.events.find((e) => e.id === eventId);
     if (!ev) throw new Error('Event not found');
@@ -1073,7 +1077,7 @@ export class DemoApiService implements CampusLoopService {
     const now = new Date().toISOString();
     const post: PostResponse = {
       id: `post-${crypto.randomUUID().slice(0, 8)}`,
-      title: req.title.trim(),
+      title: req.title?.trim() || null,
       content: req.content.trim(),
       groupId,
       isAnonymous: req.isAnonymous,
@@ -1121,12 +1125,45 @@ export class DemoApiService implements CampusLoopService {
     });
   }
 
+  async getDirectChannels(): Promise<DirectChannelResponse[]> {
+    const db = loadDb();
+    return db.channels
+      .filter((ch) => {
+        const members = db.channelMembers[ch.id] || [];
+        return ch.type === 'DIRECT' && members.includes(db.activeUserId);
+      })
+      .map((ch) => {
+        const members = db.channelMembers[ch.id] || [];
+        const otherId = members.find((id) => id !== db.activeUserId) || db.activeUserId;
+        const other = db.users.find((u) => u.userId === otherId);
+        const msgs = db.messages[ch.id] || [];
+        const last = msgs[msgs.length - 1];
+        return {
+          id: ch.id,
+          userId: otherId,
+          name: other?.fullName || other?.username || ch.name || 'Direct Chat',
+          lastMessage: last?.content ?? null,
+          isMine: last ? last.senderName === this.currentUser(db).username : false,
+          lastActivityAt: last?.createdAt || ch.updatedAt,
+          unreadCount: 0,
+        };
+      });
+  }
+
+  async getGroupChannels(groupId: string): Promise<ChannelResponse[]> {
+    return loadDb().channels.filter((ch) => ch.groupId === groupId);
+  }
+
   async createChannel(req: CreateChannelRequest): Promise<ChannelResponse> {
     const db = loadDb();
+    if (req.type !== 'DIRECT' && !req.groupId) {
+      throw new Error('Non-direct channels must belong to a group.');
+    }
     const now = new Date().toISOString();
+    const id = String(db.nextChannelId++);
     const ch: ChannelResponse = {
-      id: db.nextChannelId++,
-      name: req.name.trim(),
+      id,
+      name: req.name?.trim() || null,
       type: req.type,
       groupId: req.groupId ?? null,
       createdAt: now,
@@ -1150,8 +1187,9 @@ export class DemoApiService implements CampusLoopService {
     if (existing) return existing;
     const target = db.users.find((u) => u.userId === userId);
     const now = new Date().toISOString();
+    const id = String(db.nextChannelId++);
     const ch: ChannelResponse = {
-      id: db.nextChannelId++,
+      id,
       name: target?.fullName || target?.username || 'Direct Chat',
       type: 'DIRECT',
       groupId: null,
@@ -1165,11 +1203,11 @@ export class DemoApiService implements CampusLoopService {
     return ch;
   }
 
-  async getChannelMessages(channelId: number): Promise<MessageResponse[]> {
+  async getChannelMessages(channelId: SnowflakeId): Promise<MessageResponse[]> {
     return loadDb().messages[channelId] || [];
   }
 
-  async sendMessage(channelId: number, req: CreateMessageRequest): Promise<MessageResponse> {
+  async sendMessage(channelId: SnowflakeId, req: CreateMessageRequest): Promise<MessageResponse> {
     const db = loadDb();
     const me = this.currentUser(db);
     const now = new Date().toISOString();
@@ -1178,7 +1216,7 @@ export class DemoApiService implements CampusLoopService {
       ? existingList.find((m) => m.id === req.parentMessageId)?.content || null
       : null;
     const msg: MessageResponse = {
-      id: db.nextMessageId++,
+      id: String(db.nextMessageId++),
       content: req.content.trim(),
       senderName: me.username,
       channelId,
@@ -1191,7 +1229,7 @@ export class DemoApiService implements CampusLoopService {
     return msg;
   }
 
-  async editMessage(channelId: number, messageId: number, content: string): Promise<MessageResponse> {
+  async editMessage(channelId: SnowflakeId, messageId: SnowflakeId, content: string): Promise<MessageResponse> {
     const db = loadDb();
     const list = db.messages[channelId] || [];
     const idx = list.findIndex((m) => m.id === messageId);
@@ -1202,10 +1240,14 @@ export class DemoApiService implements CampusLoopService {
     return list[idx];
   }
 
-  async deleteMessage(channelId: number, messageId: number): Promise<void> {
+  async deleteMessage(channelId: SnowflakeId, messageId: SnowflakeId): Promise<void> {
     const db = loadDb();
     db.messages[channelId] = (db.messages[channelId] || []).filter((m) => m.id !== messageId);
     saveDb(db);
+  }
+
+  async markChannelRead(_channelId: SnowflakeId, _messageId: SnowflakeId): Promise<void> {
+    // No-op in demo mode
   }
 
   async getFriends(): Promise<FriendshipResponse[]> {
@@ -1298,11 +1340,13 @@ export class DemoApiService implements CampusLoopService {
     return loadDb().stories;
   }
 
-  async createStory(req: CreateStoryRequest): Promise<StoryMapMarkerResponse> {
+  async createStory(req: CreateStoryRequest): Promise<StoryResponse> {
     const db = loadDb();
     const me = this.currentUser(db);
-    const story: StoryMapMarkerResponse = {
-      storyId: `st-${crypto.randomUUID().slice(0, 8)}`,
+    const now = new Date().toISOString();
+    const storyId = `st-${crypto.randomUUID().slice(0, 8)}`;
+    const marker: StoryMapMarkerResponse = {
+      storyId,
       authorId: me.userId,
       authorName: me.fullName,
       latitude: req.latitude,
@@ -1310,17 +1354,36 @@ export class DemoApiService implements CampusLoopService {
       mediaUrl: req.mediaFileKey,
       caption: req.caption || '',
       privacySetting: req.privacy,
-      createdAt: new Date().toISOString(),
+      createdAt: now,
     };
-    db.stories.unshift(story);
+    db.stories.unshift(marker);
     saveDb(db);
-    return story;
+    return {
+      id: storyId,
+      mediaUrl: marker.mediaUrl,
+      caption: marker.caption,
+      authorId: marker.authorId,
+      authorName: marker.authorName,
+      privacySetting: req.privacy,
+      createdAt: now,
+    };
   }
 
   async deleteStory(storyId: string): Promise<void> {
     const db = loadDb();
     db.stories = db.stories.filter((s) => s.storyId !== storyId);
     saveDb(db);
+  }
+
+  async markStoryViewed(_storyId: string): Promise<void> {
+    // No-op in demo mode
+  }
+
+  async getUploadUrl(folderName: string, fileName: string): Promise<PresignedUrlResponse> {
+    return {
+      uploadUrl: '',
+      fileKey: `${folderName}/demo/${fileName}`,
+    };
   }
 
   async getFriendsLocations(): Promise<UserLocationDto[]> {

@@ -20,10 +20,11 @@ export const FriendsPage: React.FC = () => {
   const [searchResults, setSearchResults] = useState<UserProfileResponse[]>([]);
 
   const loadFriends = useCallback(async () => {
+    const trimmed = query.trim();
     const [fr, req, allUsers] = await Promise.all([
       service.getFriends().catch(() => []),
       service.getIncomingFriendRequests().catch(() => []),
-      service.searchUsers(query).catch(() => []),
+      trimmed ? service.searchUsers(trimmed).catch(() => []) : Promise.resolve([]),
     ]);
     setFriends(fr);
     setRequests(req);

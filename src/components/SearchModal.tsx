@@ -42,8 +42,8 @@ export const SearchModal: React.FC = () => {
         const q = query.trim().toLowerCase();
         const [evAll, grpRes, usrRes] = await Promise.all([
           service.getUpcomingEvents().catch(() => []),
-          service.searchGroups(query).catch(() => []),
-          service.searchUsers(query).catch(() => []),
+          q ? service.searchGroups(query.trim()).catch(() => []) : service.getGroups().catch(() => []),
+          q ? service.searchUsers(query.trim()).catch(() => []) : Promise.resolve([]),
         ]);
         if (cancelled) return;
         setEvents(

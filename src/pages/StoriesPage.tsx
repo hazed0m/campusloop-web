@@ -29,13 +29,15 @@ const PRESET_STORY_IMAGES = [
 ];
 
 export const StoriesPage: React.FC = () => {
-  const { user, service, refreshVersion, toast } = useApp();
+  const { mode, user, service, refreshVersion, toast } = useApp();
 
   const [stories, setStories] = useState<StoryMapMarkerResponse[]>([]);
   const [activeStory, setActiveStory] = useState<StoryMapMarkerResponse | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
   const [mediaUrl, setMediaUrl] = useState(PRESET_STORY_IMAGES[0].url);
+  const [mediaPreviewUrl, setMediaPreviewUrl] = useState(PRESET_STORY_IMAGES[0].url);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [caption, setCaption] = useState('');
   const [privacy, setPrivacy] = useState<StoryPrivacy>('EVERYONE');
   const [locIdx, setLocIdx] = useState(0);
@@ -51,16 +53,47 @@ export const StoriesPage: React.FC = () => {
     loadStories();
   }, [loadStories, refreshVersion]);
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const openStory = (st: StoryMapMarkerResponse) => {
+    setActiveStory(st);
+    service.markStoryViewed(st.storyId).catch(() => {});
+  };
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setMediaUrl(reader.result);
+
+    if (mode === 'demo') {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === 'string') {
+          setMediaUrl(reader.result);
+          setMediaPreviewUrl(reader.result);
+        }
+      };
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    setUploadingFile(true);
+    const localPreview = URL.createObjectURL(file);
+    setMediaPreviewUrl(localPreview);
+    try {
+      const { uploadUrl, fileKey } = await service.getUploadUrl('stories', file.name);
+      const putRes = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+      });
+      if (!putRes.ok) {
+        throw new Error(`Upload failed with HTTP ${putRes.status}`);
       }
-    };
-    reader.readAsDataURL(file);
+      setMediaUrl(fileKey);
+      toast('Media uploaded to storage!', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Failed to upload image', 'error');
+    } finally {
+      setUploadingFile(false);
+    }
   };
 
   const handleCreateStory = async (e: React.FormEvent) => {
@@ -105,7 +138,7 @@ export const StoriesPage: React.FC = () => {
         {stories.map((st) => (
           <button
             key={st.storyId}
-            onClick={() => setActiveStory(st)}
+            onClick={() => openStory(st)}
             className="flex shrink-0 flex-col items-center gap-1.5 cursor-pointer"
           >
             <div className="rounded-full bg-gradient-to-tr from-amber-500 via-pink-500 to-indigo-500 p-0.5">
@@ -131,7 +164,7 @@ export const StoriesPage: React.FC = () => {
           {stories.map((st) => (
             <div
               key={st.storyId}
-              onClick={() => setActiveStory(st)}
+              onClick={() => openStory(st)}
               className="group cursor-pointer overflow-hidden rounded-2xl border border-[var(--outline)] bg-[var(--surface)] transition hover:border-pink-500/60 hover:shadow-lg"
             >
               <div className="relative h-56 overflow-hidden">
@@ -239,7 +272,10 @@ export const StoriesPage: React.FC = () => {
                 <button
                   type="button"
                   key={img.label}
-                  onClick={() => setMediaUrl(img.url)}
+                  onClick={() => {
+                    setMediaUrl(img.url);
+                    setMediaPreviewUrl(img.url);
+                  }}
                   className={`overflow-hidden rounded-xl border-2 cursor-pointer ${
                     mediaUrl === img.url ? 'border-pink-500' : 'border-transparent'
                   }`}
@@ -259,10 +295,20 @@ export const StoriesPage: React.FC = () => {
                 onChange={handleFileUpload}
                 className="mb-2 block w-full text-xs text-[var(--text-secondary)]"
               />
+              {mediaPreviewUrl && (
+                <img
+                  src={mediaPreviewUrl}
+                  alt="Story preview"
+                  className="mb-2 h-24 w-full rounded-xl object-cover"
+                />
+              )}
               <input
                 type="text"
                 value={mediaUrl}
-                onChange={(e) => setMediaUrl(e.target.value)}
+                onChange={(e) => {
+                  setMediaUrl(e.target.value);
+                  setMediaPreviewUrl(e.target.value);
+                }}
                 className="w-full rounded-xl border border-[var(--outline)] bg-[var(--bg)] px-3 py-2 text-xs outline-none"
               />
             </div>
@@ -300,9 +346,10 @@ export const StoriesPage: React.FC = () => {
 
             <button
               type="submit"
-              className="w-full rounded-xl bg-gradient-to-r from-pink-500 to-indigo-500 py-2.5 text-sm font-bold text-white cursor-pointer"
+              disabled={uploadingFile}
+              className="w-full rounded-xl bg-gradient-to-r from-pink-500 to-indigo-500 py-2.5 text-sm font-bold text-white disabled:opacity-50 cursor-pointer"
             >
-              Share Story
+              {uploadingFile ? 'Uploading...' : 'Share Story'}
             </button>
           </form>
         </div>

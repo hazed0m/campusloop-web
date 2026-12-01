@@ -71,8 +71,8 @@ interface AppContextValue {
   setIsCreateEventOpen: (open: boolean) => void;
   isSearchOpen: boolean;
   setIsSearchOpen: (open: boolean) => void;
-  activeChannelId: number | null;
-  setActiveChannelId: (id: number | null) => void;
+  activeChannelId: string | null;
+  setActiveChannelId: (id: string | null) => void;
 }
 
 const STORAGE_MODE = 'campusloop_mode_v1';
@@ -109,7 +109,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [openCreateEventCoords, setOpenCreateEventCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [isCreateEventOpen, setIsCreateEventOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [activeChannelId, setActiveChannelId] = useState<number | null>(null);
+  const [activeChannelId, setActiveChannelId] = useState<string | null>(null);
 
   const tokenRef = useRef(token);
   tokenRef.current = token;

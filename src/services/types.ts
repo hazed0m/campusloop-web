@@ -12,6 +12,7 @@ import type {
   CreatePostRequest,
   CreateStoryRequest,
   CustomPlace,
+  DirectChannelResponse,
   EventCategory,
   EventResponse,
   FriendshipResponse,
@@ -24,7 +25,10 @@ import type {
   ParticipantStatus,
   PlaceCategory,
   PostResponse,
+  PresignedUrlResponse,
+  SnowflakeId,
   StoryMapMarkerResponse,
+  StoryResponse,
   TokenResponse,
   TokenType,
   UpdateEventRequest,
@@ -62,7 +66,7 @@ export interface CampusLoopService {
     eventId: string,
     targetUserId: string,
     status: ParticipantStatus
-  ): Promise<ParticipantResponse>;
+  ): Promise<ParticipantResponse | null>;
 
   // Groups, Posts & Comments
   getGroups(): Promise<GroupResponse[]>;
@@ -82,16 +86,19 @@ export interface CampusLoopService {
 
   // Channels & Messages
   getMyChannels(): Promise<ChannelResponse[]>;
+  getDirectChannels(): Promise<DirectChannelResponse[]>;
+  getGroupChannels(groupId: string): Promise<ChannelResponse[]>;
   createChannel(req: CreateChannelRequest): Promise<ChannelResponse>;
   createDirectChannel(userId: string): Promise<ChannelResponse>;
-  getChannelMessages(channelId: number): Promise<MessageResponse[]>;
-  sendMessage(channelId: number, req: CreateMessageRequest): Promise<MessageResponse>;
+  getChannelMessages(channelId: SnowflakeId): Promise<MessageResponse[]>;
+  sendMessage(channelId: SnowflakeId, req: CreateMessageRequest): Promise<MessageResponse>;
   editMessage(
-    channelId: number,
-    messageId: number,
+    channelId: SnowflakeId,
+    messageId: SnowflakeId,
     content: string
   ): Promise<MessageResponse>;
-  deleteMessage(channelId: number, messageId: number): Promise<void>;
+  deleteMessage(channelId: SnowflakeId, messageId: SnowflakeId): Promise<void>;
+  markChannelRead(channelId: SnowflakeId, messageId: SnowflakeId): Promise<void>;
 
   // Friends
   getFriends(): Promise<FriendshipResponse[]>;
@@ -101,10 +108,12 @@ export interface CampusLoopService {
   rejectFriendRequest(requesterId: string): Promise<void>;
   removeFriend(targetUserId: string): Promise<void>;
 
-  // Stories
+  // Stories & Storage
   getNearbyStories(lat: number, lng: number, radiusMeters?: number): Promise<StoryMapMarkerResponse[]>;
-  createStory(req: CreateStoryRequest): Promise<StoryMapMarkerResponse>;
+  createStory(req: CreateStoryRequest): Promise<StoryResponse>;
   deleteStory(storyId: string): Promise<void>;
+  markStoryViewed(storyId: string): Promise<void>;
+  getUploadUrl(folderName: string, fileName: string): Promise<PresignedUrlResponse>;
 
   // Geo & Custom Places
   getFriendsLocations(radiusMeters?: number): Promise<UserLocationDto[]>;

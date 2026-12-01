@@ -12,6 +12,7 @@ import type {
   CreatePostRequest,
   CreateStoryRequest,
   CustomPlace,
+  DirectChannelResponse,
   EventCategory,
   EventResponse,
   FriendshipResponse,
@@ -24,8 +25,10 @@ import type {
   ParticipantStatus,
   PlaceCategory,
   PostResponse,
-  Slice,
+  PresignedUrlResponse,
+  SnowflakeId,
   StoryMapMarkerResponse,
+  StoryResponse,
   TokenResponse,
   TokenType,
   UpdateEventRequest,
@@ -33,6 +36,26 @@ import type {
   UserLocationDto,
   UserProfileResponse,
 } from '../types/api';
+import {
+  normalizeAuthToken,
+  normalizeChannel,
+  normalizeComment,
+  normalizeDirectChannel,
+  normalizeEvent,
+  normalizeFriendship,
+  normalizeGeoLocation,
+  normalizeGroup,
+  normalizeGroupMember,
+  normalizeMessage,
+  normalizeNotification,
+  normalizeParticipant,
+  normalizePost,
+  normalizeStoryMarker,
+  normalizeStoryResponse,
+  normalizeUnreadCount,
+  normalizeUserProfile,
+  unwrapArray,
+} from './normalizer';
 import type { CampusLoopService } from './types';
 
 export const DEFAULT_CLOUDFLARE_API = 'https://campusloop-api.rohovskyi.dev';
@@ -76,15 +99,6 @@ export async function testBackendConnection(baseUrl: string): Promise<{ ok: bool
   return { ok: false, status: 0, ms, message: `Unreachable (${ms} ms)` };
 }
 
-function unwrapSlice<T>(data: unknown): T[] {
-  if (Array.isArray(data)) return data as T[];
-  if (data && typeof data === 'object' && 'content' in data) {
-    const slice = data as Slice<T>;
-    return Array.isArray(slice.content) ? slice.content : [];
-  }
-  return [];
-}
-
 export class LiveApiService implements CampusLoopService {
   private getBaseUrl: () => string;
   private getToken: () => string | null;
@@ -126,23 +140,34 @@ export class LiveApiService implements CampusLoopService {
 
     if (!res.ok) {
       const msg =
-        (parsed && typeof parsed === 'object' && ('message' in parsed || 'error' in parsed)
+        parsed && typeof parsed === 'object' && ('message' in parsed || 'error' in parsed)
           ? String((parsed as Record<string, unknown>).message || (parsed as Record<string, unknown>).error)
           : typeof parsed === 'string' && parsed
           ? parsed
-          : `Request failed with HTTP ${res.status}`);
+          : `Request failed with HTTP ${res.status}`;
       throw new ApiError(res.status, msg);
     }
 
     return parsed as T;
   }
 
-  login(req: LoginRequest): Promise<TokenResponse> {
-    return this.request<TokenResponse>(
+  private async getListOrEmpty<T>(path: string, mapper: (raw: unknown) => T): Promise<T[]> {
+    try {
+      const data = await this.request<unknown>(path);
+      return unwrapArray(data).map(mapper);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return [];
+      throw err;
+    }
+  }
+
+  async login(req: LoginRequest): Promise<TokenResponse> {
+    const data = await this.request<unknown>(
       '/api/v1/auth/login',
       { method: 'POST', body: JSON.stringify(req) },
       false
     );
+    return normalizeAuthToken(data);
   }
 
   register(req: CreateAccountRequest): Promise<AccountResponse> {
@@ -153,39 +178,42 @@ export class LiveApiService implements CampusLoopService {
     );
   }
 
-  getMyProfile(): Promise<UserProfileResponse> {
-    return this.request<UserProfileResponse>('/api/v1/profiles/me');
+  async getMyProfile(): Promise<UserProfileResponse> {
+    const data = await this.request<unknown>('/api/v1/profiles/me');
+    return normalizeUserProfile(data);
   }
 
-  updateMyProfile(req: UpdateProfileRequest): Promise<UserProfileResponse> {
-    return this.request<UserProfileResponse>('/api/v1/profiles/me', {
+  async updateMyProfile(req: UpdateProfileRequest): Promise<UserProfileResponse> {
+    const data = await this.request<unknown>('/api/v1/profiles/me', {
       method: 'PUT',
       body: JSON.stringify(req),
     });
+    return normalizeUserProfile(data);
   }
 
-  getProfile(userId: string): Promise<UserProfileResponse> {
-    return this.request<UserProfileResponse>(`/api/v1/profiles/${encodeURIComponent(userId)}`);
+  async getProfile(userId: string): Promise<UserProfileResponse> {
+    const data = await this.request<unknown>(`/api/v1/profiles/${encodeURIComponent(userId)}`);
+    return normalizeUserProfile(data);
   }
 
-  async searchUsers(query: string): Promise<UserProfileResponse[]> {
-    const data = await this.request<unknown>(
-      `/api/v1/users/search?query=${encodeURIComponent(query)}&page=0&size=50`
+  searchUsers(query: string): Promise<UserProfileResponse[]> {
+    return this.getListOrEmpty(
+      `/api/v1/users/search?query=${encodeURIComponent(query)}&page=0&size=50`,
+      normalizeUserProfile
     );
-    return unwrapSlice<UserProfileResponse>(data);
   }
 
   async getUpcomingEvents(category?: EventCategory): Promise<EventResponse[]> {
     const qs = new URLSearchParams({ page: '0', size: '100' });
     if (category) qs.set('category', category);
     const data = await this.request<unknown>(`/api/v1/events/upcoming?${qs.toString()}`);
-    return unwrapSlice<EventResponse>(data);
+    return unwrapArray(data).map(normalizeEvent);
   }
 
   async getMyCreatedEvents(): Promise<EventResponse[]> {
     try {
       const data = await this.request<unknown>('/api/v1/events/my/created?page=0&size=100');
-      return unwrapSlice<EventResponse>(data);
+      return unwrapArray(data).map(normalizeEvent);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         const [me, upcoming] = await Promise.all([this.getMyProfile(), this.getUpcomingEvents()]);
@@ -197,7 +225,8 @@ export class LiveApiService implements CampusLoopService {
 
   async getEventDetails(eventId: string): Promise<EventResponse> {
     try {
-      return await this.request<EventResponse>(`/api/v1/events/${encodeURIComponent(eventId)}`);
+      const data = await this.request<unknown>(`/api/v1/events/${encodeURIComponent(eventId)}`);
+      return normalizeEvent(data);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         const upcoming = await this.getUpcomingEvents();
@@ -208,42 +237,47 @@ export class LiveApiService implements CampusLoopService {
     }
   }
 
-  createEvent(req: CreateEventRequest): Promise<EventResponse> {
-    return this.request<EventResponse>('/api/v1/events', {
+  async createEvent(req: CreateEventRequest): Promise<EventResponse> {
+    const data = await this.request<unknown>('/api/v1/events', {
       method: 'POST',
       body: JSON.stringify(req),
     });
+    return normalizeEvent(data);
   }
 
-  updateEvent(eventId: string, req: UpdateEventRequest): Promise<EventResponse> {
-    return this.request<EventResponse>(`/api/v1/events/${encodeURIComponent(eventId)}`, {
+  async updateEvent(eventId: string, req: UpdateEventRequest): Promise<EventResponse> {
+    const data = await this.request<unknown>(`/api/v1/events/${encodeURIComponent(eventId)}`, {
       method: 'PUT',
       body: JSON.stringify(req),
     });
+    return normalizeEvent(data);
   }
 
-  cancelEvent(eventId: string): Promise<EventResponse> {
-    return this.request<EventResponse>(`/api/v1/events/${encodeURIComponent(eventId)}/cancel`, {
+  async cancelEvent(eventId: string): Promise<EventResponse> {
+    const data = await this.request<unknown>(`/api/v1/events/${encodeURIComponent(eventId)}/cancel`, {
       method: 'DELETE',
     });
+    return normalizeEvent(data);
   }
 
-  completeEvent(eventId: string): Promise<EventResponse> {
-    return this.request<EventResponse>(`/api/v1/events/${encodeURIComponent(eventId)}/complete`, {
+  async completeEvent(eventId: string): Promise<EventResponse> {
+    const data = await this.request<unknown>(`/api/v1/events/${encodeURIComponent(eventId)}/complete`, {
       method: 'PUT',
     });
+    return normalizeEvent(data);
   }
 
-  async getEventParticipants(eventId: string): Promise<ParticipantResponse[]> {
-    const data = await this.request<unknown>(
-      `/api/v1/events/${encodeURIComponent(eventId)}/participants?page=0&size=100`
+  getEventParticipants(eventId: string): Promise<ParticipantResponse[]> {
+    return this.getListOrEmpty(
+      `/api/v1/events/${encodeURIComponent(eventId)}/participants?page=0&size=100`,
+      (item) => normalizeParticipant(item, eventId)
     );
-    return unwrapSlice<ParticipantResponse>(data);
   }
 
-  async getMyParticipants(): Promise<ParticipantResponse[]> {
-    const data = await this.request<unknown>('/api/v1/events/my-participants?page=0&size=100');
-    return unwrapSlice<ParticipantResponse>(data);
+  getMyParticipants(): Promise<ParticipantResponse[]> {
+    return this.getListOrEmpty('/api/v1/events/my-participants?page=0&size=100', (item) =>
+      normalizeParticipant(item)
+    );
   }
 
   async joinEvent(eventId: string): Promise<void> {
@@ -258,36 +292,37 @@ export class LiveApiService implements CampusLoopService {
     });
   }
 
-  updateParticipant(
+  async updateParticipant(
     eventId: string,
     targetUserId: string,
     status: ParticipantStatus
-  ): Promise<ParticipantResponse> {
-    return this.request<ParticipantResponse>(
+  ): Promise<ParticipantResponse | null> {
+    const data = await this.request<unknown>(
       `/api/v1/events/${encodeURIComponent(eventId)}/participants/${encodeURIComponent(
         targetUserId
       )}?status=${encodeURIComponent(status)}`,
       { method: 'PUT' }
     );
+    return data ? normalizeParticipant(data, eventId) : null;
   }
 
-  async getGroups(): Promise<GroupResponse[]> {
-    const data = await this.request<unknown>('/api/v1/groups?page=0&size=100');
-    return unwrapSlice<GroupResponse>(data);
+  getGroups(): Promise<GroupResponse[]> {
+    return this.getListOrEmpty('/api/v1/groups?page=0&size=100', normalizeGroup);
   }
 
-  async searchGroups(query: string): Promise<GroupResponse[]> {
-    const data = await this.request<unknown>(
-      `/api/v1/groups/search?query=${encodeURIComponent(query)}&page=0&size=50`
+  searchGroups(query: string): Promise<GroupResponse[]> {
+    return this.getListOrEmpty(
+      `/api/v1/groups/search?query=${encodeURIComponent(query)}&page=0&size=50`,
+      normalizeGroup
     );
-    return unwrapSlice<GroupResponse>(data);
   }
 
-  createGroup(req: CreateGroupRequest): Promise<GroupResponse> {
-    return this.request<GroupResponse>('/api/v1/groups', {
+  async createGroup(req: CreateGroupRequest): Promise<GroupResponse> {
+    const data = await this.request<unknown>('/api/v1/groups', {
       method: 'POST',
       body: JSON.stringify(req),
     });
+    return normalizeGroup(data);
   }
 
   async joinGroup(groupId: string): Promise<void> {
@@ -302,101 +337,134 @@ export class LiveApiService implements CampusLoopService {
     });
   }
 
-  async getGroupMembers(groupId: string): Promise<GroupMemberResponse[]> {
-    const data = await this.request<unknown>(
-      `/api/v1/groups/${encodeURIComponent(groupId)}/members?page=0&size=100`
+  getGroupMembers(groupId: string): Promise<GroupMemberResponse[]> {
+    return this.getListOrEmpty(
+      `/api/v1/groups/${encodeURIComponent(groupId)}/members?page=0&size=100`,
+      normalizeGroupMember
     );
-    return unwrapSlice<GroupMemberResponse>(data);
   }
 
-  async getGroupPosts(groupId: string): Promise<PostResponse[]> {
-    const data = await this.request<unknown>(
-      `/api/v1/groups/${encodeURIComponent(groupId)}/posts?page=0&size=100`
+  getGroupPosts(groupId: string): Promise<PostResponse[]> {
+    return this.getListOrEmpty(
+      `/api/v1/groups/${encodeURIComponent(groupId)}/posts?page=0&size=100`,
+      normalizePost
     );
-    return unwrapSlice<PostResponse>(data);
   }
 
-  createPost(groupId: string, req: CreatePostRequest): Promise<PostResponse> {
-    return this.request<PostResponse>(`/api/v1/groups/${encodeURIComponent(groupId)}/posts`, {
-      method: 'POST',
-      body: JSON.stringify(req),
-    });
-  }
-
-  async getPostComments(groupId: string, postId: string): Promise<CommentResponse[]> {
+  async createPost(groupId: string, req: CreatePostRequest): Promise<PostResponse> {
     const data = await this.request<unknown>(
+      `/api/v1/groups/${encodeURIComponent(groupId)}/posts`,
+      { method: 'POST', body: JSON.stringify(req) }
+    );
+    return normalizePost(data);
+  }
+
+  getPostComments(groupId: string, postId: string): Promise<CommentResponse[]> {
+    return this.getListOrEmpty(
       `/api/v1/groups/${encodeURIComponent(groupId)}/posts/${encodeURIComponent(
         postId
-      )}/comments?page=0&size=100`
+      )}/comments?page=0&size=100`,
+      normalizeComment
     );
-    return unwrapSlice<CommentResponse>(data);
   }
 
-  createComment(
+  async createComment(
     groupId: string,
     postId: string,
     req: CreateCommentRequest
   ): Promise<CommentResponse> {
-    return this.request<CommentResponse>(
+    const data = await this.request<unknown>(
       `/api/v1/groups/${encodeURIComponent(groupId)}/posts/${encodeURIComponent(postId)}/comments`,
       { method: 'POST', body: JSON.stringify(req) }
     );
+    return normalizeComment(data);
   }
 
-  async getMyChannels(): Promise<ChannelResponse[]> {
-    const data = await this.request<unknown>('/api/v1/channels/me?page=0&size=100');
-    return unwrapSlice<ChannelResponse>(data);
+  getMyChannels(): Promise<ChannelResponse[]> {
+    return this.getListOrEmpty('/api/v1/channels/me?page=0&size=100', normalizeChannel);
   }
 
-  createChannel(req: CreateChannelRequest): Promise<ChannelResponse> {
-    return this.request<ChannelResponse>('/api/v1/channels', {
+  getDirectChannels(): Promise<DirectChannelResponse[]> {
+    return this.getListOrEmpty('/api/v1/channels/my-channels', normalizeDirectChannel);
+  }
+
+  getGroupChannels(groupId: string): Promise<ChannelResponse[]> {
+    return this.getListOrEmpty(
+      `/api/v1/channels/group/${encodeURIComponent(groupId)}?page=0&size=100`,
+      normalizeChannel
+    );
+  }
+
+  async createChannel(req: CreateChannelRequest): Promise<ChannelResponse> {
+    const data = await this.request<unknown>('/api/v1/channels', {
       method: 'POST',
       body: JSON.stringify(req),
     });
+    return normalizeChannel(data);
   }
 
-  createDirectChannel(userId: string): Promise<ChannelResponse> {
-    return this.request<ChannelResponse>(
+  async createDirectChannel(userId: string): Promise<ChannelResponse> {
+    const data = await this.request<unknown>(
       `/api/v1/channels/direct?userId=${encodeURIComponent(userId)}`,
       { method: 'POST' }
     );
+    return normalizeChannel(data);
   }
 
-  async getChannelMessages(channelId: number): Promise<MessageResponse[]> {
-    const data = await this.request<unknown>(
-      `/api/v1/channels/${channelId}/messages?page=0&size=100`
+  getChannelMessages(channelId: SnowflakeId): Promise<MessageResponse[]> {
+    return this.getListOrEmpty(
+      `/api/v1/channels/${encodeURIComponent(channelId)}/messages?page=0&size=100`,
+      (item) => normalizeMessage(item, channelId)
     );
-    return unwrapSlice<MessageResponse>(data);
   }
 
-  sendMessage(channelId: number, req: CreateMessageRequest): Promise<MessageResponse> {
-    return this.request<MessageResponse>(`/api/v1/channels/${channelId}/messages`, {
-      method: 'POST',
-      body: JSON.stringify(req),
-    });
+  async sendMessage(channelId: SnowflakeId, req: CreateMessageRequest): Promise<MessageResponse> {
+    const data = await this.request<unknown>(
+      `/api/v1/channels/${encodeURIComponent(channelId)}/messages`,
+      { method: 'POST', body: JSON.stringify(req) }
+    );
+    return normalizeMessage(data, channelId);
   }
 
-  editMessage(channelId: number, messageId: number, content: string): Promise<MessageResponse> {
-    return this.request<MessageResponse>(
-      `/api/v1/channels/${channelId}/messages/${messageId}`,
+  async editMessage(
+    channelId: SnowflakeId,
+    messageId: SnowflakeId,
+    content: string
+  ): Promise<MessageResponse> {
+    const data = await this.request<unknown>(
+      `/api/v1/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
       { method: 'PUT', body: JSON.stringify({ content }) }
     );
+    return normalizeMessage(data, channelId);
   }
 
-  async deleteMessage(channelId: number, messageId: number): Promise<void> {
-    await this.request<void>(`/api/v1/channels/${channelId}/messages/${messageId}`, {
-      method: 'DELETE',
-    });
+  async deleteMessage(channelId: SnowflakeId, messageId: SnowflakeId): Promise<void> {
+    await this.request<void>(
+      `/api/v1/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}`,
+      { method: 'DELETE' }
+    );
   }
 
-  async getFriends(): Promise<FriendshipResponse[]> {
-    const data = await this.request<unknown>('/api/v1/friends?page=0&size=100');
-    return unwrapSlice<FriendshipResponse>(data);
+  async markChannelRead(channelId: SnowflakeId, messageId: SnowflakeId): Promise<void> {
+    try {
+      await this.request<void>(
+        `/api/v1/channels/${encodeURIComponent(channelId)}/messages/${encodeURIComponent(messageId)}/read`,
+        { method: 'POST' }
+      );
+    } catch {
+      // Ignore if endpoint is optional
+    }
   }
 
-  async getIncomingFriendRequests(): Promise<FriendshipResponse[]> {
-    const data = await this.request<unknown>('/api/v1/friends/requests/incoming?page=0&size=100');
-    return unwrapSlice<FriendshipResponse>(data);
+  getFriends(): Promise<FriendshipResponse[]> {
+    return this.getListOrEmpty('/api/v1/friends?page=0&size=100', normalizeFriendship);
+  }
+
+  getIncomingFriendRequests(): Promise<FriendshipResponse[]> {
+    return this.getListOrEmpty(
+      '/api/v1/friends/requests/incoming?page=0&size=100',
+      normalizeFriendship
+    );
   }
 
   async sendFriendRequest(targetUserId: string): Promise<void> {
@@ -425,7 +493,7 @@ export class LiveApiService implements CampusLoopService {
     });
   }
 
-  async getNearbyStories(
+  getNearbyStories(
     lat: number,
     lng: number,
     radiusMeters = 5000
@@ -435,15 +503,15 @@ export class LiveApiService implements CampusLoopService {
       longitude: String(lng),
       radiusInMeters: String(radiusMeters),
     });
-    const data = await this.request<unknown>(`/api/v1/stories/nearby?${qs.toString()}`);
-    return Array.isArray(data) ? (data as StoryMapMarkerResponse[]) : unwrapSlice<StoryMapMarkerResponse>(data);
+    return this.getListOrEmpty(`/api/v1/stories/nearby?${qs.toString()}`, normalizeStoryMarker);
   }
 
-  async createStory(req: CreateStoryRequest): Promise<StoryMapMarkerResponse> {
-    return this.request<StoryMapMarkerResponse>('/api/v1/stories', {
+  async createStory(req: CreateStoryRequest): Promise<StoryResponse> {
+    const data = await this.request<unknown>('/api/v1/stories', {
       method: 'POST',
       body: JSON.stringify(req),
     });
+    return normalizeStoryResponse(data);
   }
 
   async deleteStory(storyId: string): Promise<void> {
@@ -452,11 +520,28 @@ export class LiveApiService implements CampusLoopService {
     });
   }
 
-  async getFriendsLocations(radiusMeters = 10000): Promise<UserLocationDto[]> {
-    const data = await this.request<unknown>(
-      `/api/v1/geo/friends?radiusMeters=${encodeURIComponent(String(radiusMeters))}`
+  async markStoryViewed(storyId: string): Promise<void> {
+    try {
+      await this.request<void>(`/api/v1/stories/${encodeURIComponent(storyId)}/view`, {
+        method: 'POST',
+      });
+    } catch {
+      // Ignore if endpoint is optional
+    }
+  }
+
+  getUploadUrl(folderName: string, fileName: string): Promise<PresignedUrlResponse> {
+    return this.request<PresignedUrlResponse>('/api/v1/storage/upload-url', {
+      method: 'POST',
+      body: JSON.stringify({ folderName, fileName }),
+    });
+  }
+
+  getFriendsLocations(radiusMeters = 10000): Promise<UserLocationDto[]> {
+    return this.getListOrEmpty(
+      `/api/v1/geo/friends?radiusMeters=${encodeURIComponent(String(radiusMeters))}`,
+      normalizeGeoLocation
     );
-    return Array.isArray(data) ? (data as UserLocationDto[]) : unwrapSlice<UserLocationDto>(data);
   }
 
   async updateMyLocation(lat: number, lng: number): Promise<void> {
@@ -506,14 +591,18 @@ export class LiveApiService implements CampusLoopService {
     );
   }
 
-  async getNotifications(): Promise<NotificationResponse[]> {
-    const data = await this.request<unknown>('/api/v1/notifications?page=0&size=100');
-    return unwrapSlice<NotificationResponse>(data);
+  getNotifications(): Promise<NotificationResponse[]> {
+    return this.getListOrEmpty('/api/v1/notifications?page=0&size=100', normalizeNotification);
   }
 
   async getUnreadNotificationsCount(): Promise<number> {
-    const res = await this.request<{ counter: number }>('/api/v1/notifications/count-unread');
-    return res?.counter ?? 0;
+    try {
+      const res = await this.request<unknown>('/api/v1/notifications/count-unread');
+      return normalizeUnreadCount(res);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return 0;
+      throw err;
+    }
   }
 
   async markNotificationRead(id: string): Promise<void> {

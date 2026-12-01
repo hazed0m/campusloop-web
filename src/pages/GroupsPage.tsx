@@ -119,6 +119,7 @@ export const GroupsPage: React.FC = () => {
         title: postTitle.trim(),
         content: postContent.trim(),
         isAnonymous: postAnon,
+        attachments: [],
       });
       toast('Post published to group feed!', 'success');
       setCreatePostOpen(false);
@@ -315,7 +316,7 @@ export const GroupsPage: React.FC = () => {
                           )}
                         </div>
 
-                        <h3 className="text-base font-bold">{post.title}</h3>
+                        {post.title && <h3 className="text-base font-bold">{post.title}</h3>}
                         <p className="mt-1.5 text-sm leading-relaxed text-[var(--text-secondary)]">
                           {post.content}
                         </p>

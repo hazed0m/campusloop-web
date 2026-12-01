@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { CreateEditEventModal } from './components/CreateEditEventModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { EventDetailModal } from './components/EventDetailModal';
 import { Layout } from './components/Layout';
 import { SearchModal } from './components/SearchModal';
@@ -84,9 +85,11 @@ const AppShell: React.FC = () => {
 
 export function App() {
   return (
-    <AppProvider>
-      <AppShell />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <AppShell />
+      </AppProvider>
+    </ErrorBoundary>
   );
 }
 

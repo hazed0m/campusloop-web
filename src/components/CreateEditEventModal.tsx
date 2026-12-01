@@ -5,6 +5,7 @@ import {
   CAMPUS_PRESET_LOCATIONS,
   DUBLIN_CAMPUS_CENTER,
   EVENT_CATEGORY_META,
+  getEventCategoryMeta,
   type EventCategory,
   type EventResponse,
   type EventType,
@@ -56,7 +57,7 @@ export const CreateEditEventModal: React.FC<CreateEditEventModalProps> = ({
     if (editingEvent) {
       setTitle(editingEvent.title);
       setDescription(editingEvent.description || '');
-      setCategory(editingEvent.category);
+      setCategory(getEventCategoryMeta(editingEvent.category) ? (editingEvent.category in EVENT_CATEGORY_META ? editingEvent.category : 'STUDY') : 'STUDY');
       setEventType(editingEvent.eventType);
       setStartTimeLocal(toLocalDateTimeInput(editingEvent.startTime));
       setLocationName(editingEvent.locationName);

@@ -12,6 +12,7 @@ import {
 import { useApp } from '../context/AppContext';
 import {
   EVENT_CATEGORY_META,
+  getEventCategoryMeta,
   type EventCategory,
   type EventResponse,
   type ParticipantResponse,
@@ -225,7 +226,7 @@ export const EventsPage: React.FC = () => {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {displayedEvents.map((ev) => {
-            const catMeta = EVENT_CATEGORY_META[ev.category];
+            const catMeta = getEventCategoryMeta(ev.category);
             const isCreator = ev.creatorId === user?.userId;
             const myPart = myStatusByEventId.get(ev.id);
 

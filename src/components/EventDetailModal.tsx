@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
-  EVENT_CATEGORY_META,
+  getEventCategoryMeta,
   type EventResponse,
   type ParticipantResponse,
 } from '../types/api';
@@ -173,7 +173,7 @@ export const EventDetailModal: React.FC<EventDetailModalProps> = ({
     }
   };
 
-  const catMeta = event ? EVENT_CATEGORY_META[event.category] : null;
+  const catMeta = event ? getEventCategoryMeta(event.category) : null;
 
   return (
     <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">

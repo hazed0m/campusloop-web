@@ -12,25 +12,32 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import type { ChannelResponse, MessageResponse } from '../types/api';
+import type { ChannelResponse, GroupResponse, MessageResponse } from '../types/api';
 import { formatRelativeTime } from '../utils/format';
 
 export const MessagesPage: React.FC = () => {
   const { user, service, activeChannelId, setActiveChannelId, refreshVersion, toast } = useApp();
 
   const [channels, setChannels] = useState<ChannelResponse[]>([]);
+  const [groups, setGroups] = useState<GroupResponse[]>([]);
   const [messages, setMessages] = useState<MessageResponse[]>([]);
   const [composer, setComposer] = useState('');
   const [replyTo, setReplyTo] = useState<MessageResponse | null>(null);
-  const [editingMsgId, setEditingMsgId] = useState<number | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
 
   const [newChannelOpen, setNewChannelOpen] = useState(false);
   const [newChannelName, setNewChannelName] = useState('');
+  const [newChannelGroupId, setNewChannelGroupId] = useState('');
 
   const loadChannels = useCallback(async () => {
-    const list = await service.getMyChannels().catch(() => []);
+    const [list, groupList] = await Promise.all([
+      service.getMyChannels().catch(() => []),
+      service.getGroups().catch(() => []),
+    ]);
     setChannels(list);
+    setGroups(groupList);
+    setNewChannelGroupId((prev) => prev || groupList[0]?.id || '');
     if (list.length > 0 && (!activeChannelId || !list.some((c) => c.id === activeChannelId))) {
       setActiveChannelId(list[0].id);
     }
@@ -43,6 +50,10 @@ export const MessagesPage: React.FC = () => {
     }
     const list = await service.getChannelMessages(activeChannelId).catch(() => []);
     setMessages(list);
+    const lastMsg = list[list.length - 1];
+    if (lastMsg) {
+      service.markChannelRead(activeChannelId, lastMsg.id).catch(() => {});
+    }
   }, [service, activeChannelId]);
 
   useEffect(() => {
@@ -62,6 +73,7 @@ export const MessagesPage: React.FC = () => {
       await service.sendMessage(activeChannelId, {
         content: composer.trim(),
         parentMessageId: replyTo?.id ?? null,
+        attachments: [],
       });
       setComposer('');
       setReplyTo(null);
@@ -71,7 +83,7 @@ export const MessagesPage: React.FC = () => {
     }
   };
 
-  const handleSaveEdit = async (msgId: number) => {
+  const handleSaveEdit = async (msgId: string) => {
     if (!activeChannelId || !editingText.trim()) return;
     try {
       await service.editMessage(activeChannelId, msgId, editingText.trim());
@@ -86,8 +98,13 @@ export const MessagesPage: React.FC = () => {
   const handleCreateChannel = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newChannelName.trim()) return;
+    if (!newChannelGroupId) {
+      toast('Select or join a group before creating a group text channel.', 'error');
+      return;
+    }
     try {
       const ch = await service.createChannel({
+        groupId: newChannelGroupId,
         name: newChannelName.trim().toLowerCase().replace(/\s+/g, '-'),
         type: 'GROUP_TEXT',
       });
@@ -95,7 +112,7 @@ export const MessagesPage: React.FC = () => {
       setNewChannelOpen(false);
       await loadChannels();
       setActiveChannelId(ch.id);
-      toast(`Created #${ch.name}`, 'success');
+      toast(`Created #${ch.name || 'channel'}`, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Failed to create channel', 'error');
     }
@@ -118,6 +135,7 @@ export const MessagesPage: React.FC = () => {
         <div className="flex-1 space-y-1 overflow-y-auto p-3">
           {channels.map((ch) => {
             const active = ch.id === activeChannelId;
+            const channelLabel = ch.name || (ch.type === 'DIRECT' ? 'Direct Chat' : 'Unnamed Channel');
             return (
               <button
                 key={ch.id}
@@ -133,7 +151,12 @@ export const MessagesPage: React.FC = () => {
                 ) : (
                   <Hash className="h-4 w-4 shrink-0" />
                 )}
-                <span className="truncate">{ch.name}</span>
+                <span className="flex-1 truncate">{channelLabel}</span>
+                {typeof ch.unreadCount === 'number' && ch.unreadCount > 0 && (
+                  <span className="rounded-full bg-indigo-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    {ch.unreadCount}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -152,7 +175,9 @@ export const MessagesPage: React.FC = () => {
                   <Hash className="h-5 w-5 text-indigo-500" />
                 )}
                 <div>
-                  <div className="text-sm font-bold">{selectedChannel.name}</div>
+                  <div className="text-sm font-bold">
+                    {selectedChannel.name || (selectedChannel.type === 'DIRECT' ? 'Direct Chat' : 'Unnamed Channel')}
+                  </div>
                   <div className="text-[11px] text-[var(--text-secondary)]">
                     {selectedChannel.type === 'DIRECT' ? 'Direct Message' : 'Group Text Channel'}
                   </div>
@@ -278,7 +303,11 @@ export const MessagesPage: React.FC = () => {
                   type="text"
                   value={composer}
                   onChange={(e) => setComposer(e.target.value)}
-                  placeholder={`Message ${selectedChannel.type === 'DIRECT' ? selectedChannel.name : '#' + selectedChannel.name}...`}
+                  placeholder={`Message ${
+                    selectedChannel.type === 'DIRECT'
+                      ? selectedChannel.name || 'Direct Chat'
+                      : '#' + (selectedChannel.name || 'channel')
+                  }...`}
                   className="flex-1 rounded-xl border border-[var(--outline)] bg-[var(--bg)] px-4 py-2.5 text-sm outline-none focus:border-indigo-500"
                 />
                 <button
@@ -314,6 +343,29 @@ export const MessagesPage: React.FC = () => {
                 <X className="h-4 w-4" />
               </button>
             </div>
+            {groups.length === 0 ? (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-400">
+                Create or join a campus group first. Group text channels must belong to a group.
+              </div>
+            ) : (
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
+                  Group
+                </label>
+                <select
+                  required
+                  value={newChannelGroupId}
+                  onChange={(e) => setNewChannelGroupId(e.target.value)}
+                  className="w-full rounded-xl border border-[var(--outline)] bg-[var(--bg)] px-3.5 py-2 text-sm outline-none focus:border-indigo-500"
+                >
+                  {groups.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <input
               autoFocus
               required
@@ -325,7 +377,8 @@ export const MessagesPage: React.FC = () => {
             />
             <button
               type="submit"
-              className="w-full rounded-xl bg-indigo-500 py-2.5 text-sm font-bold text-white cursor-pointer"
+              disabled={groups.length === 0}
+              className="w-full rounded-xl bg-indigo-500 py-2.5 text-sm font-bold text-white disabled:opacity-50 cursor-pointer"
             >
               Create Channel
             </button>

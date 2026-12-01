@@ -219,6 +219,8 @@ export const AuthPage: React.FC = () => {
                       <input
                         type="text"
                         required
+                        minLength={4}
+                        maxLength={24}
                         value={username}
                         onChange={(e) => setUsername(e.target.value)}
                         placeholder="ruslan"
@@ -227,14 +229,16 @@ export const AuthPage: React.FC = () => {
                     </div>
                     <div>
                       <label className="mb-1 block text-xs font-semibold text-[var(--text-secondary)]">
-                        Login / Name
+                        Login (3–16 chars)
                       </label>
                       <input
                         type="text"
                         required
+                        minLength={3}
+                        maxLength={16}
                         value={fullName}
                         onChange={(e) => setFullName(e.target.value)}
-                        placeholder="Ruslan"
+                        placeholder="ruslan_login"
                         className="w-full rounded-xl border border-[var(--outline)] bg-[var(--bg)] px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500"
                       />
                     </div>
@@ -265,6 +269,8 @@ export const AuthPage: React.FC = () => {
                 <input
                   type="password"
                   required
+                  minLength={tab === 'register' ? 6 : undefined}
+                  maxLength={tab === 'register' ? 32 : undefined}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"

@@ -11,7 +11,8 @@ export async function onRequest(context: { request: Request }): Promise<Response
       headers: {
         'Access-Control-Allow-Origin': '*',
         'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-        'Access-Control-Allow-Headers': 'Authorization,Content-Type',
+        'Access-Control-Allow-Headers': 'Authorization,Content-Type,Accept',
+        'Access-Control-Max-Age': '3600',
       },
     });
   }
@@ -32,9 +33,15 @@ export async function onRequest(context: { request: Request }): Promise<Response
   });
 
   const respHeaders = new Headers(upstreamResponse.headers);
+  respHeaders.delete('transfer-encoding');
   respHeaders.set('Access-Control-Allow-Origin', '*');
 
-  return new Response(upstreamResponse.body, {
+  const isNullBodyStatus =
+    upstreamResponse.status === 204 ||
+    upstreamResponse.status === 205 ||
+    upstreamResponse.status === 304;
+
+  return new Response(isNullBodyStatus ? null : upstreamResponse.body, {
     status: upstreamResponse.status,
     statusText: upstreamResponse.statusText,
     headers: respHeaders,

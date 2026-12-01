@@ -18,6 +18,7 @@ import {
   CAMPUS_PRESET_LOCATIONS,
   DUBLIN_CAMPUS_CENTER,
   EVENT_CATEGORY_META,
+  getEventCategoryMeta,
   type CustomPlace,
   type EventCategory,
   type EventResponse,
@@ -80,14 +81,48 @@ export const MapPage: React.FC = () => {
   const [placeCategory, setPlaceCategory] = useState<PlaceCategory>('FACILITY');
 
   const loadMapData = useCallback(async () => {
-    const [evs, locs, sts, pls] = await Promise.all([
+    const [evs, locs, friendsList, sts, pls] = await Promise.all([
       service.getUpcomingEvents().catch(() => []),
       service.getFriendsLocations().catch(() => []),
+      service.getFriends().catch(() => []),
       service.getNearbyStories(DUBLIN_CAMPUS_CENTER[0], DUBLIN_CAMPUS_CENTER[1]).catch(() => []),
       service.getCustomPlaces().catch(() => []),
     ]);
+
+    const profileByUserId = new Map<
+      string,
+      { username?: string; fullName?: string; course?: string }
+    >();
+    friendsList.forEach((f) => {
+      const u = f.user as {
+        userId?: string;
+        id?: string;
+        username?: string;
+        fullName?: string;
+        course?: string | null;
+      };
+      const uid = u.userId || u.id;
+      if (uid) {
+        profileByUserId.set(uid, {
+          username: u.username,
+          fullName: u.fullName,
+          course: u.course || undefined,
+        });
+      }
+    });
+
+    const enrichedLocs = locs.map((loc) => {
+      const profile = profileByUserId.get(loc.userId);
+      return {
+        ...loc,
+        username: loc.username || profile?.username,
+        fullName: loc.fullName || profile?.fullName,
+        course: loc.course || profile?.course,
+      };
+    });
+
     setEvents(evs);
-    setFriendsLoc(locs);
+    setFriendsLoc(enrichedLocs);
     setStories(sts);
     setPlaces(pls);
   }, [service]);
@@ -101,9 +136,14 @@ export const MapPage: React.FC = () => {
 
     if (showEvents) {
       events
-        .filter((e) => categoryFilter === 'ALL' || e.category === categoryFilter)
+        .filter(
+          (e) =>
+            (categoryFilter === 'ALL' || e.category === categoryFilter) &&
+            Number.isFinite(e.latitude) &&
+            Number.isFinite(e.longitude)
+        )
         .forEach((ev) => {
-          const meta = EVENT_CATEGORY_META[ev.category];
+          const meta = getEventCategoryMeta(ev.category);
           list.push({
             id: `ev-${ev.id}`,
             lat: ev.latitude,
@@ -119,49 +159,55 @@ export const MapPage: React.FC = () => {
     }
 
     if (showFriends) {
-      friendsLoc.forEach((f) => {
-        list.push({
-          id: `fr-${f.userId}`,
-          lat: f.latitude,
-          lng: f.longitude,
-          title: f.fullName || f.username || 'Friend',
-          subtitle: f.course,
-          color: '#3B82F6',
-          kind: 'friend',
-          badgeText: getInitials(f.fullName || f.username),
-          onClick: () => setSelection({ type: 'friend', item: f }),
+      friendsLoc
+        .filter((f) => Number.isFinite(f.latitude) && Number.isFinite(f.longitude))
+        .forEach((f) => {
+          list.push({
+            id: `fr-${f.userId}`,
+            lat: f.latitude,
+            lng: f.longitude,
+            title: f.fullName || f.username || 'Friend',
+            subtitle: f.course,
+            color: '#3B82F6',
+            kind: 'friend',
+            badgeText: getInitials(f.fullName || f.username),
+            onClick: () => setSelection({ type: 'friend', item: f }),
+          });
         });
-      });
     }
 
     if (showStories) {
-      stories.forEach((s) => {
-        list.push({
-          id: `st-${s.storyId}`,
-          lat: s.latitude,
-          lng: s.longitude,
-          title: s.authorName,
-          subtitle: s.caption || 'Campus Story',
-          color: '#EC4899',
-          kind: 'story',
-          badgeText: getInitials(s.authorName),
-          onClick: () => setSelection({ type: 'story', item: s }),
+      stories
+        .filter((s) => Number.isFinite(s.latitude) && Number.isFinite(s.longitude))
+        .forEach((s) => {
+          list.push({
+            id: `st-${s.storyId}`,
+            lat: s.latitude,
+            lng: s.longitude,
+            title: s.authorName,
+            subtitle: s.caption || 'Campus Story',
+            color: '#EC4899',
+            kind: 'story',
+            badgeText: getInitials(s.authorName),
+            onClick: () => setSelection({ type: 'story', item: s }),
+          });
         });
-      });
     }
 
     if (showPlaces) {
-      places.forEach((p) => {
-        list.push({
-          id: `pl-${p.id}`,
-          lat: p.latitude,
-          lng: p.longitude,
-          title: p.name,
-          color: PLACE_COLORS[p.category],
-          kind: 'place',
-          onClick: () => setSelection({ type: 'place', item: p }),
+      places
+        .filter((p) => Number.isFinite(p.latitude) && Number.isFinite(p.longitude))
+        .forEach((p) => {
+          list.push({
+            id: `pl-${p.id}`,
+            lat: p.latitude,
+            lng: p.longitude,
+            title: p.name,
+            color: PLACE_COLORS[p.category] || '#6366F1',
+            kind: 'place',
+            onClick: () => setSelection({ type: 'place', item: p }),
+          });
         });
-      });
     }
 
     return list;
@@ -367,10 +413,11 @@ export const MapPage: React.FC = () => {
             <div className="space-y-3">
               <div>
                 <h3 className="text-base font-bold">
-                  {selection.item.fullName || selection.item.username}
+                  {selection.item.fullName || selection.item.username || 'Friend'}
                 </h3>
                 <div className="text-xs text-[var(--text-secondary)]">
-                  @{selection.item.username} · Updated {formatRelativeTime(selection.item.updatedAt)}
+                  {selection.item.username ? `@${selection.item.username} · ` : ''}
+                  Updated {formatRelativeTime(selection.item.updatedAt)}
                 </div>
                 {selection.item.course && (
                   <div className="mt-1 text-xs text-[var(--text-secondary)]">{selection.item.course}</div>

@@ -42,6 +42,41 @@ export type TokenType =
   | 'JOIN_GROUP'
   | 'JOIN_EVENT';
 
+export type SnowflakeId = string;
+
+export type UserInterest =
+  | 'PROGRAMMING'
+  | 'AI_ML'
+  | 'CYBERSECURITY'
+  | 'WEB_DEV'
+  | 'MOBILE_DEV'
+  | 'GAMING'
+  | 'SPORTS'
+  | 'MUSIC'
+  | 'READING'
+  | 'STARTUPS'
+  | 'DESIGN'
+  | 'HACKATHONS'
+  | 'LANGUAGES'
+  | 'PHOTOGRAPHY';
+
+export const USER_INTEREST_OPTIONS: ReadonlyArray<{ value: UserInterest; label: string }> = [
+  { value: 'PROGRAMMING', label: 'Programming' },
+  { value: 'AI_ML', label: 'AI & ML' },
+  { value: 'CYBERSECURITY', label: 'Cybersecurity' },
+  { value: 'WEB_DEV', label: 'Web Dev' },
+  { value: 'MOBILE_DEV', label: 'Mobile Dev' },
+  { value: 'GAMING', label: 'Gaming' },
+  { value: 'SPORTS', label: 'Sports' },
+  { value: 'MUSIC', label: 'Music' },
+  { value: 'READING', label: 'Reading' },
+  { value: 'STARTUPS', label: 'Startups' },
+  { value: 'DESIGN', label: 'Design' },
+  { value: 'HACKATHONS', label: 'Hackathons' },
+  { value: 'LANGUAGES', label: 'Languages' },
+  { value: 'PHOTOGRAPHY', label: 'Photography' },
+];
+
 export type PlaceCategory =
   | 'BAR'
   | 'CAFE'
@@ -96,17 +131,17 @@ export interface UserProfileResponse {
   course?: string | null;
   academicYear?: number | null;
   campus?: string | null;
-  interests?: string[] | null;
+  interests?: UserInterest[] | null;
 }
 
 export interface UpdateProfileRequest {
-  fullName?: string;
+  fullName: string;
   avatarUrl?: string;
   bio?: string;
   course?: string;
   academicYear?: number;
   campus?: string;
-  interests?: string[];
+  interests?: UserInterest[];
 }
 
 export interface EventResponse {
@@ -200,9 +235,17 @@ export interface AttachmentResponse {
   createdAt: string;
 }
 
+export interface CreateAttachmentCommand {
+  fileSize: number;
+  originalName: string;
+  fileType: 'PHOTO' | 'VIDEO' | 'DOCUMENT' | 'AUDIO';
+  fileKey: string;
+  mimeType: string;
+}
+
 export interface PostResponse {
   id: string;
-  title: string;
+  title?: string | null;
   content: string;
   groupId: string;
   isAnonymous: boolean;
@@ -213,10 +256,10 @@ export interface PostResponse {
 }
 
 export interface CreatePostRequest {
-  title: string;
+  title?: string;
   content: string;
   isAnonymous: boolean;
-  attachments?: unknown[];
+  attachments?: CreateAttachmentCommand[];
 }
 
 export interface CommentResponse {
@@ -235,25 +278,53 @@ export interface CreateCommentRequest {
 }
 
 export interface ChannelResponse {
-  id: number;
-  name: string;
+  id: SnowflakeId;
+  name?: string | null;
   type: ChannelType;
   groupId?: string | null;
+  lastMessage?: string | null;
+  unreadCount?: number;
   createdAt: string;
   updatedAt: string;
 }
 
+export interface DirectChannelResponse {
+  id: SnowflakeId;
+  userId: string;
+  name: string;
+  lastMessage?: string | null;
+  isMine: boolean;
+  lastActivityAt: string;
+  unreadCount: number;
+}
+
+export interface ChannelMemberResponse {
+  id: SnowflakeId;
+  userId: string;
+  username: string;
+  channelId: SnowflakeId;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LastMessageResponse {
+  id: SnowflakeId;
+  content: string;
+  senderName: string;
+  createdAt: string;
+}
+
 export interface CreateChannelRequest {
   groupId?: string | null;
-  name: string;
+  name?: string | null;
   type: ChannelType;
 }
 
 export interface MessageResponse {
-  id: number;
+  id: SnowflakeId;
   content: string;
   senderName: string;
-  channelId: number;
+  channelId: SnowflakeId;
   attachments?: AttachmentResponse[];
   parentContent?: string | null;
   createdAt: string;
@@ -262,8 +333,8 @@ export interface MessageResponse {
 
 export interface CreateMessageRequest {
   content: string;
-  parentMessageId?: number | null;
-  attachments?: unknown[];
+  parentMessageId?: SnowflakeId | null;
+  attachments?: CreateAttachmentCommand[];
 }
 
 export interface FriendshipResponse {
@@ -284,6 +355,42 @@ export interface StoryMapMarkerResponse {
   caption?: string | null;
   privacySetting?: StoryPrivacy;
   createdAt: string;
+}
+
+export interface StoryResponse {
+  id: string;
+  mediaUrl: string;
+  caption?: string | null;
+  authorId: string;
+  authorName: string;
+  privacySetting: StoryPrivacy;
+  createdAt: string;
+}
+
+export interface StoryItemResponse {
+  id: string;
+  mediaFileKey: string;
+  caption?: string | null;
+  privacy: StoryPrivacy;
+  createdAt: string;
+  isViewed: boolean;
+}
+
+export interface FriendStoryCircleResponse {
+  userId: string;
+  name: string;
+  hasUnseen: boolean;
+  stories: StoryItemResponse[];
+}
+
+export interface CreateUploadUrlRequest {
+  folderName: string;
+  fileName: string;
+}
+
+export interface PresignedUrlResponse {
+  uploadUrl: string;
+  fileKey: string;
 }
 
 export interface CreateStoryRequest {
@@ -362,3 +469,52 @@ export const EVENT_CATEGORY_META: Record<
   COMPETITION: { label: 'Competition', color: '#EF4444', bg: 'rgba(239,68,68,0.14)', badge: 'text-rose-500 bg-rose-500/15 border-rose-500/30' },
   EDUCATION: { label: 'Education', color: '#8B5CF6', bg: 'rgba(139,92,246,0.14)', badge: 'text-violet-500 bg-violet-500/15 border-violet-500/30' },
 };
+
+const VALID_EVENT_CATEGORIES: ReadonlySet<EventCategory> = new Set([
+  'STUDY',
+  'SPORT',
+  'ENTERTAINMENT',
+  'IT',
+  'COMPETITION',
+  'EDUCATION',
+]);
+
+export function normalizeEventCategory(raw?: string | null): EventCategory {
+  const upper = raw?.trim().toUpperCase();
+  if (!upper) return 'STUDY';
+  if (VALID_EVENT_CATEGORIES.has(upper as EventCategory)) {
+    return upper as EventCategory;
+  }
+  switch (upper) {
+    case 'SPORTS':
+    case 'FITNESS':
+    case 'RUNNING':
+    case 'FOOTBALL':
+      return 'SPORT';
+    case 'TECH':
+    case 'CODING':
+    case 'PROGRAMMING':
+    case 'HACKATHON':
+    case 'HACKATHONS':
+      return 'IT';
+    case 'SOCIAL':
+    case 'PARTY':
+    case 'MUSIC':
+    case 'COFFEE':
+    case 'GAMING':
+      return 'ENTERTAINMENT';
+    case 'WORKSHOP':
+    case 'LECTURE':
+    case 'SEMINAR':
+      return 'EDUCATION';
+    case 'CONTEST':
+    case 'CHALLENGE':
+      return 'COMPETITION';
+    default:
+      return 'STUDY';
+  }
+}
+
+export function getEventCategoryMeta(raw?: string | null) {
+  return EVENT_CATEGORY_META[normalizeEventCategory(raw)];
+}
