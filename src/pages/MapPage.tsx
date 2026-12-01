@@ -318,7 +318,7 @@ export const MapPage: React.FC = () => {
       </div>
 
       {/* Campus Quick Jump Bar */}
-      <div className="pointer-events-none absolute bottom-4 left-4 z-[400] hidden items-center gap-1.5 md:flex">
+      <div className="pointer-events-none absolute bottom-4 left-14 z-[400] hidden items-center gap-1.5 md:flex">
         <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-[var(--outline)] bg-[var(--surface)]/92 p-1.5 shadow-xl backdrop-blur-md">
           {CAMPUS_PRESET_LOCATIONS.slice(0, 4).map((loc) => (
             <button

@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@import "leaflet/dist/leaflet.css";
+@import "mapbox-gl/dist/mapbox-gl.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -46,32 +46,37 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
-/* Custom Leaflet overrides for CampusLoop aesthetic */
-.leaflet-container {
-  background-color: var(--bg);
+/* Mapbox GL JS CampusLoop overrides */
+.mapboxgl-map {
   font-family: inherit;
-  z-index: 0 !important;
 }
 
-.dark .campus-map-tiles .leaflet-tile-pane {
-  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(75%);
+.mapboxgl-ctrl-group {
+  background: var(--surface) !important;
+  border: 1px solid var(--outline) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25) !important;
 }
 
-.campus-marker-icon {
-  background: transparent;
-  border: none;
+.mapboxgl-ctrl-group button {
+  background: transparent !important;
+  color: var(--text-primary) !important;
 }
 
-.leaflet-popup-content-wrapper {
-  background: var(--surface);
-  color: var(--text-primary);
-  border: 1px solid var(--outline);
-  border-radius: 14px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+.dark .mapboxgl-ctrl-group button .mapboxgl-ctrl-icon {
+  filter: invert(1);
 }
 
-.leaflet-popup-tip {
-  background: var(--surface);
+.mapboxgl-ctrl-attrib {
+  background: rgba(15, 23, 42, 0.55) !important;
+  color: #cbd5e1 !important;
+  border-radius: 8px;
+  font-size: 10px !important;
+}
+
+.mapboxgl-ctrl-attrib a {
+  color: #cbd5e1 !important;
 }
 
 /* Clean custom scrollbars */
